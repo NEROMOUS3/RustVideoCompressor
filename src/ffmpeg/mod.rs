@@ -13,8 +13,19 @@ use std::ffi::OsString;
 
 use crate::settings::{ContainerFormat, EncoderBackend, EncodingSettings};
 
+// Do not create a console window for FFmpeg tools when launched by the GUI.
+fn hidden_command(executable: &str) -> Command {
+    let mut command = Command::new(executable);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
 pub fn get_tool_version(executable: &str) -> Result<String, String> {
-    let output = Command::new(executable)
+    let output = hidden_command(executable)
         .arg("-version")
         .output()
         .map_err(|error| format!("Could not start {}: {}", executable, error))?;
@@ -73,7 +84,7 @@ fn parse_frame_rate(value: &str) -> Option<f64> {
 }
 
 pub fn get_video_info(path: &Path) -> Result<VideoInfo, String> {
-    let output = Command::new("ffprobe")
+    let output = hidden_command("ffprobe")
         .args([
             "-v",
             "error",

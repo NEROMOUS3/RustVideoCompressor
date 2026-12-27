@@ -1,0 +1,348 @@
+export global CyberTheme {
+    out property <color> canvas: #0b1119;
+    out property <color> panel: #111b25;
+    out property <color> control: #182733;
+    out property <color> hover: #223b48;
+    out property <color> red: #f05d6b;
+    out property <color> red-dim: #713842;
+    out property <color> cyan: #80e0ea;
+    out property <color> yellow: #f3ce73;
+    out property <color> green: #69e5a2;
+    out property <color> muted: #78919e;
+    out property <string> font: "Consolas";
+}
+
+export component CyberPanel inherits Rectangle {
+    background: CyberTheme.panel;
+    border-width: 1px;
+    border-color: CyberTheme.red;
+
+    // Small edge markers distinguish the panel corners.
+    Rectangle { x: 0px; y: 0px; width: 24px; height: 2px; background: CyberTheme.red; }
+    Rectangle { x: 0px; y: 0px; width: 2px; height: 12px; background: CyberTheme.red; }
+    Rectangle { x: parent.width - 18px; y: parent.height - 2px; width: 18px; height: 2px; background: CyberTheme.red; }
+}
+
+export component CyberHeading inherits HorizontalLayout {
+    in property <string> text;
+    height: 22px;
+    spacing: 8px;
+    Rectangle {
+        width: 3px;
+        height: 14px;
+        y: 4px;
+        background: CyberTheme.red;
+    }
+    Text {
+        text: root.text;
+        color: CyberTheme.cyan;
+        font-family: CyberTheme.font;
+        font-size: 18px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        height: 1px;
+        y: 11px;
+        background: CyberTheme.red-dim;
+    }
+}
+
+export component CyberButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> primary: false;
+    callback clicked();
+    height: 32px;
+    min-width: 80px;
+    horizontal-stretch: 1;
+    background: !root.enabled ? CyberTheme.panel :
+        pointer.pressed ? CyberTheme.red-dim :
+        pointer.has-hover ? CyberTheme.hover :
+        root.primary ? #39202a : CyberTheme.control;
+    border-width: 1px;
+    border-color: !root.enabled ? CyberTheme.red-dim :
+        focus-scope.has-focus || pointer.has-hover ? CyberTheme.cyan : CyberTheme.red;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: focus-scope;
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-family: CyberTheme.font;
+        font-size: 13px;
+        font-weight: 600;
+        color: !root.enabled ? CyberTheme.muted : root.primary ? CyberTheme.yellow : CyberTheme.cyan;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    focus-scope := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    pointer := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            focus-scope.focus();
+            root.clicked();
+        }
+    }
+}
+
+export component CyberCombo inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: 0;
+    callback selected(string);
+    private property <int> active-index: 0;
+    height: 32px;
+    min-width: 80px;
+    horizontal-stretch: 1;
+    background: pointer.has-hover ? CyberTheme.hover : CyberTheme.control;
+    border-width: 1px;
+    border-color: focus-scope.has-focus || pointer.has-hover ? CyberTheme.cyan : CyberTheme.red-dim;
+    accessible-role: combobox;
+    accessible-label: "Selection";
+    accessible-value: root.current-index >= 0 && root.current-index < root.model.length
+        ? root.model[root.current-index] : "";
+    accessible-expandable: true;
+    accessible-action-expand => { root.open(); }
+    forward-focus: focus-scope;
+
+    function open() {
+        if root.model.length > 0 {
+            root.active-index = max(0, min(root.current-index, root.model.length - 1));
+            popup.show();
+        }
+    }
+    function choose(index: int) {
+        if index >= 0 && index < root.model.length {
+            root.selected(root.model[index]);
+        }
+        popup.close();
+    }
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 9px;
+        padding-right: 8px;
+        spacing: 5px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.current-index >= 0 && root.current-index < root.model.length
+                ? root.model[root.current-index] : "—";
+            color: CyberTheme.yellow;
+            font-family: CyberTheme.font;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: "▾";
+            color: CyberTheme.cyan;
+            font-size: 16px;
+            vertical-alignment: center;
+        }
+    }
+    focus-scope := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space || event.text == Key.DownArrow {
+                root.open();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    pointer := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            focus-scope.focus();
+            root.open();
+        }
+    }
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 2px;
+        width: root.width;
+        height: root.model.length * 30px + 4px;
+        close-policy: close-on-click-outside;
+        forward-focus: list-focus;
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: CyberTheme.panel;
+            border-width: 1px;
+            border-color: CyberTheme.red;
+        }
+        list-focus := FocusScope {
+            width: 100%;
+            height: 100%;
+            key-pressed(event) => {
+                if event.text == Key.DownArrow {
+                    root.active-index = min(root.active-index + 1, root.model.length - 1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.active-index = max(root.active-index - 1, 0);
+                    return accept;
+                }
+                if event.text == Key.Return || event.text == Key.Space {
+                    root.choose(root.active-index);
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    popup.close();
+                    return accept;
+                }
+                return reject;
+            }
+            VerticalLayout {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                height: parent.height - 4px;
+                for value[index] in root.model: Rectangle {
+                    height: 30px;
+                    background: row-pointer.has-hover || index == root.active-index ? CyberTheme.hover : CyberTheme.panel;
+                    Text {
+                        x: 7px;
+                        width: parent.width - 14px;
+                        height: 100%;
+                        text: value;
+                        color: index == root.current-index ? CyberTheme.cyan : CyberTheme.yellow;
+                        font-family: CyberTheme.font;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    row-pointer := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.choose(index); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component CyberCheck inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    height: 28px;
+    horizontal-stretch: 1;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggled(!root.checked); } }
+    forward-focus: focus-scope;
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: 5px;
+            border-width: 1px;
+            border-color: !root.enabled ? CyberTheme.red-dim : CyberTheme.red;
+            background: root.checked ? CyberTheme.red-dim : CyberTheme.control;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: root.checked ? "✓" : "";
+                color: CyberTheme.cyan;
+                font-size: 14px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: root.enabled ? CyberTheme.red : CyberTheme.muted;
+            font-family: CyberTheme.font;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+    focus-scope := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            focus-scope.focus();
+            root.toggled(!root.checked);
+        }
+    }
+}
+
+export component CyberEdit inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder-text;
+    callback edited(string);
+    callback accepted(string);
+    height: 32px;
+    min-width: 80px;
+    horizontal-stretch: 1;
+    background: CyberTheme.control;
+    border-width: 1px;
+    border-color: input.has-focus ? CyberTheme.cyan : CyberTheme.red-dim;
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-label: root.placeholder-text;
+    accessible-value <=> root.text;
+
+    public function blur() { input.clear-focus(); }
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: 100%;
+        text: input.text == "" && !input.has-focus ? root.placeholder-text : "";
+        color: CyberTheme.muted;
+        font-family: CyberTheme.font;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    input := TextInput {
+        accessible-role: none;
+        x: 8px;
+        width: parent.width - 16px;
+        height: 100%;
+        color: CyberTheme.yellow;
+        selection-background-color: CyberTheme.red-dim;
+        selection-foreground-color: CyberTheme.cyan;
+        font-family: CyberTheme.font;
+        font-size: 13px;
+        vertical-alignment: center;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+    }
+}

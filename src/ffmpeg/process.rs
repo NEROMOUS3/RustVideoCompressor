@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -33,7 +33,7 @@ where
         .join(" ");
     eprintln!("FFmpeg command:\nffmpeg {command_line}");
 
-    let mut command = Command::new("ffmpeg");
+    let mut command = super::hidden_command("ffmpeg");
 
     command
         .args(args)

@@ -1,5 +1,5 @@
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -49,7 +49,7 @@ impl Capabilities {
 
 // Test actual encoding, including driver and device availability.
 fn can_encode(encoder: &str) -> bool {
-    let mut command = Command::new("ffmpeg");
+    let mut command = super::hidden_command("ffmpeg");
     command
         .args([
             "-hide_banner",
@@ -73,11 +73,6 @@ fn can_encode(encoder: &str) -> bool {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {

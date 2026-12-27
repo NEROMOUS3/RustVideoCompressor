@@ -1,3 +1,5 @@
+#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+
 slint::include_modules!();
 
 use std::sync::{
@@ -785,9 +787,25 @@ fn main() -> Result<(), slint::PlatformError> {
     main_window.on_stop_compression(move || {
         cancel_flag_for_stop.store(true, Ordering::Relaxed);
     });
-    // Center the window on the current monitor after creation.
+    // Wait for the native window before setting its icon and position.
     main_window.show()?;
-    let _ = main_window.window().with_winit_window(|window| {
+    let weak_window = main_window.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(main_window) = weak_window.upgrade() else { return };
+        let Ok(window) = main_window.window().winit_window().await else { return };
+        let icon_size: u32 = include_str!(concat!(env!("OUT_DIR"), "/icon-size.txt"))
+            .parse()
+            .expect("Invalid generated icon size");
+        let icon_pixels = include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba"));
+        let icon = winit::window::Icon::from_rgba(icon_pixels.to_vec(), icon_size, icon_size)
+            .expect("Invalid generated application icon");
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowExtWindows;
+            window.set_taskbar_icon(Some(icon.clone()));
+        }
+        window.set_window_icon(Some(icon));
+
         if let Some(monitor) = window.current_monitor().or_else(|| window.primary_monitor()) {
             let origin = monitor.position();
             let screen = monitor.size();

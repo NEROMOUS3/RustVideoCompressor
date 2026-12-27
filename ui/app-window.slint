@@ -2,11 +2,16 @@
 import {
     VerticalBox,
     HorizontalBox,
-    Button,
-    LineEdit,
-    CheckBox,
-    ComboBox,
 } from "std-widgets.slint";
+import {
+    CyberTheme,
+    CyberPanel,
+    CyberHeading,
+    CyberButton,
+    CyberCombo,
+    CyberCheck,
+    CyberEdit,
+} from "cyber-widgets.slint";
 
 component CompressionSlider inherits Rectangle {
     in-out property <float> value: 23;
@@ -21,27 +26,26 @@ component CompressionSlider inherits Rectangle {
         width: parent.width - 18px;
         height: 8px;
         border-radius: 4px;
-        background: #E0E3E8;
+        background: CyberTheme.red-dim;
 
         Rectangle {
             x: 0px;
             y: 0px;
             width: parent.width * (root.value - 18) / 18;
             height: parent.height;
-            border-radius: 4px;
+            border-radius: 0px;
             background: root.active-color;
         }
     }
 
     handle := Rectangle {
-        width: 20px;
+        width: 14px;
         height: 20px;
         y: 6px;
         x: track.x + track.width * (root.value - 18) / 18 - self.width / 2;
-        border-radius: 10px;
-        background: root.active-color;
-        border-width: 2px;
-        border-color: #FFFFFF;
+        background: CyberTheme.cyan;
+        border-width: 1px;
+        border-color: CyberTheme.red;
     }
 
     touch := TouchArea {
@@ -69,7 +73,7 @@ component CompressionSlider inherits Rectangle {
 component VideoInfoRow inherits HorizontalBox {
     in property <string> label;
     in property <string> value;
-    in property <color> value-color: #FFFFFF;
+    in property <color> value-color: CyberTheme.yellow;
     padding: 0px;
     spacing: 6px;
     height: 24px;
@@ -77,14 +81,17 @@ component VideoInfoRow inherits HorizontalBox {
     Text {
         width: 136px;
         text: root.label;
-        color: #AAAAAA;
+        color: CyberTheme.red;
+        font-family: CyberTheme.font;
         font-size: 13px;
         vertical-alignment: center;
     }
+
     Text {
         horizontal-stretch: 1;
         text: root.value == "" ? "—" : root.value;
         color: root.value-color;
+        font-family: CyberTheme.font;
         font-size: 13px;
         vertical-alignment: center;
         overflow: elide;
@@ -92,7 +99,9 @@ component VideoInfoRow inherits HorizontalBox {
 }
 
 export component MainWindow inherits Window {
-    title: "Simple Video Compressor";
+    title: "C0mpR3$$0Я";
+    background: CyberTheme.canvas;
+    default-font-family: "Consolas";
     width: 1000px;
     height: 504px;
     out property <length> drop-zone-width: 360px;
@@ -181,13 +190,13 @@ export component MainWindow inherits Window {
 
     public function finish-output-name-editing() {
         root.output-file-name-editing-finished();
-        output-name-input.clear-focus();
+        output-name-input.blur();
     }
 
     TouchArea {
         width: 100%;
         height: 100%;
-        clicked => { output-name-input.clear-focus(); }
+        clicked => { output-name-input.blur(); }
     }
 
     VerticalBox {
@@ -197,6 +206,7 @@ export component MainWindow inherits Window {
         height: 100%;
         padding: 16px;
         spacing: 8px;
+
         HorizontalBox {
             height: 346px;
             padding: 0px;
@@ -208,127 +218,188 @@ export component MainWindow inherits Window {
                 padding: 0px;
                 spacing: 8px;
                 alignment: start;
-    
-                Rectangle {
+
+                CyberPanel {
                     width: root.drop-zone-width;
                     height: root.drop-zone-height;
-                    border-width: 2px;
-                    border-radius: 10px;
-                    border-color: root.drop-zone-hovered ? #36A66B : #555555;
-                    background: root.drop-zone-hovered ? #263B32 : #252525;
-    
+                    border-color: root.drop-zone-hovered ? CyberTheme.cyan : CyberTheme.red;
+                    background: root.drop-zone-hovered ? CyberTheme.hover : CyberTheme.panel;
+
                     if root.selected-file == "": Text {
                         text: "Drop a video here";
-                        color: #FFFFFF;
+                        color: CyberTheme.cyan;
                         font-size: 16px;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
-    
+
                     if root.selected-file != "": VerticalBox {
                         padding: 16px;
                         spacing: 8px;
                         alignment: center;
-    
-                        Text {
+
+                        CyberHeading {
                             text: "Video information";
-                            color: #FFFFFF;
-                            font-size: 18px;
-                            font-weight: 700;
                         }
-                        VideoInfoRow { label: "File name:"; value: root.selected-file; }
-                        VideoInfoRow { label: "Source resolution:"; value: root.video-resolution; }
-                        VideoInfoRow { label: "Output resolution:"; value: root.output-resolution; value-color: #36A66B; }
-                        VideoInfoRow { label: "Duration:"; value: root.video-duration; }
-                        VideoInfoRow { label: "FPS:"; value: root.video-fps; }
-                        VideoInfoRow { label: "Codec:"; value: root.video-codec; }
-                        VideoInfoRow { label: "File size:"; value: root.video-size; }
+
+                        VideoInfoRow {
+                            label: "File name:";
+                            value: root.selected-file;
+                        }
+
+                        VideoInfoRow {
+                            label: "Source resolution:";
+                            value: root.video-resolution;
+                        }
+
+                        VideoInfoRow {
+                            label: "Output resolution:";
+                            value: root.output-resolution;
+                            value-color: CyberTheme.green;
+                        }
+
+                        VideoInfoRow {
+                            label: "Duration:";
+                            value: root.video-duration;
+                        }
+
+                        VideoInfoRow {
+                            label: "FPS:";
+                            value: root.video-fps;
+                        }
+
+                        VideoInfoRow {
+                            label: "Codec:";
+                            value: root.video-codec;
+                        }
+
+                        VideoInfoRow {
+                            label: "File size:";
+                            value: root.video-size;
+                        }
                     }
                 }
-    
-                Button {
+
+                CyberButton {
                     width: root.drop-zone-width;
                     height: 32px;
                     text: "Choose video";
                     clicked => { root.choose-file(); }
                 }
             }
+
             VerticalBox {
                 horizontal-stretch: 1;
                 padding: 0px;
                 spacing: 8px;
                 alignment: start;
-                Rectangle {
+
+                CyberPanel {
                     height: 230px;
-                    border-width: 1px;
-                    border-radius: 10px;
-                    border-color: #444444;
-                    background: #252525;
-    
+
                     VerticalBox {
                         width: 100%;
                         height: 100%;
                         padding: 12px;
                         spacing: 6px;
-    
-                        Text {
+
+                        CyberHeading {
                             text: "Encoding settings";
-                            color: #FFFFFF;
-                            font-size: 18px;
-                            font-weight: 600;
                         }
-    
+
                         HorizontalBox {
                             padding: 0px;
                             spacing: 10px;
-    
+
                             VerticalBox {
                                 horizontal-stretch: 1;
                                 padding: 0px;
                                 spacing: 2px;
                                 alignment: start;
-                                Text { text: "Container"; color: #AAAAAA; font-size: 12px; height: 16px; vertical-alignment: center; }
-                                ComboBox {
+
+                                Text {
+                                    text: "Container";
+                                    color: CyberTheme.red;
+                                    font-size: 12px;
+                                    height: 16px;
+                                    vertical-alignment: center;
+                                }
+
+                                CyberCombo {
                                     height: 32px;
                                     model: ["MP4", "MKV"];
                                     current-index: root.container-index;
                                     selected(value) => { root.container-changed(value); }
                                 }
-                                Text { text: "Encoder"; color: #AAAAAA; font-size: 12px; height: 16px; vertical-alignment: center; }
-                                ComboBox {
+
+                                Text {
+                                    text: "Encoder";
+                                    color: CyberTheme.red;
+                                    font-size: 12px;
+                                    height: 16px;
+                                    vertical-alignment: center;
+                                }
+
+                                CyberCombo {
                                     height: 32px;
                                     model: root.encoder-options;
                                     current-index: root.encoder-index;
                                     selected(value) => { root.encoder-changed(value); }
                                 }
                             }
+
                             VerticalBox {
                                 horizontal-stretch: 1;
                                 padding: 0px;
                                 spacing: 2px;
                                 alignment: start;
-                                Text { text: "Video codec"; color: #AAAAAA; font-size: 12px; height: 16px; vertical-alignment: center; }
-                                ComboBox {
+
+                                Text {
+                                    text: "Video codec";
+                                    color: CyberTheme.red;
+                                    font-size: 12px;
+                                    height: 16px;
+                                    vertical-alignment: center;
+                                }
+
+                                CyberCombo {
                                     height: 32px;
                                     model: root.codec-options;
                                     current-index: root.codec-index;
                                     selected(value) => { root.codec-changed(value); }
                                 }
-                                Text { text: "Speed preset"; color: #AAAAAA; font-size: 12px; height: 16px; vertical-alignment: center; }
-                                ComboBox {
+
+                                Text {
+                                    text: "Speed preset";
+                                    color: CyberTheme.red;
+                                    font-size: 12px;
+                                    height: 16px;
+                                    vertical-alignment: center;
+                                }
+
+                                CyberCombo {
                                     height: 32px;
                                     model: root.encoder-presets;
                                     current-index: root.preset-index;
                                     selected(value) => { root.preset-changed(value); }
                                 }
                             }
+
                             VerticalBox {
                                 horizontal-stretch: 1;
                                 padding: 0px;
                                 spacing: 2px;
                                 alignment: start;
-                                Text { text: "Resolution"; color: #AAAAAA; font-size: 12px; height: 16px; vertical-alignment: center; }
-                                ComboBox {
+
+                                Text {
+                                    text: "Resolution";
+                                    color: CyberTheme.red;
+                                    font-size: 12px;
+                                    height: 16px;
+                                    vertical-alignment: center;
+                                }
+
+                                CyberCombo {
                                     height: 32px;
                                     model: root.resolution-options;
                                     current-index: root.resolution-index;
@@ -336,75 +407,81 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
-    
+
                         if !root.show-target-bitrate: HorizontalBox {
                             padding: 0px;
                             spacing: 8px;
+
                             Text {
                                 text: "Compression level: \{root.crf-value}";
-                                color: #FFFFFF;
+                                color: CyberTheme.red;
                                 vertical-alignment: center;
                             }
+
                             CompressionSlider {
                                 horizontal-stretch: 1;
                                 value <=> root.compression-level;
-                                active-color: root.quality-color;
+                                active-color: CyberTheme.red;
                                 max-height: 30px;
                             }
                         }
-    
+
                         if root.show-target-bitrate: HorizontalBox {
                             padding: 0px;
                             spacing: 8px;
-                            Text { text: "Bitrate (kbps)"; color: #AAAAAA; vertical-alignment: center; }
-                            LineEdit {
+
+                            Text {
+                                text: "Bitrate (kbps)";
+                                color: CyberTheme.red;
+                                vertical-alignment: center;
+                            }
+
+                            CyberEdit {
                                 horizontal-stretch: 1;
                                 text <=> root.target-bitrate;
                                 edited(text) => { root.target-bitrate-changed(text); }
                             }
                         }
-    
+
                         HorizontalBox {
                             padding: 0px;
                             spacing: 16px;
-                            CheckBox {
+
+                            CyberCheck {
                                 text: "Multipass";
                                 checked: root.multipass-enabled;
                                 enabled: root.multipass-available;
-                                toggled => { root.multipass-changed(self.checked); }
+                                toggled(value) => { root.multipass-changed(value); }
                             }
-                            CheckBox {
+
+                            CyberCheck {
                                 text: "Fast Start";
                                 checked: root.fast-start-enabled;
                                 enabled: root.fast-start-available;
-                                toggled => { root.fast-start-changed(self.checked); }
+                                toggled(value) => { root.fast-start-changed(value); }
                             }
                         }
                     }
                 }
-    
-                Rectangle {
+
+                CyberPanel {
                     height: 108px;
-                    border-width: 1px;
-                    border-radius: 10px;
-                    border-color: #444444;
-                    background: #252525;
-    
+
                     VerticalBox {
                         width: 100%;
                         height: 100%;
                         padding: 12px;
                         spacing: 4px;
-                        Text {
+
+                        CyberHeading {
                             text: "Output file";
-                            color: #FFFFFF;
-                            font-size: 18px;
-                            font-weight: 600;
                         }
+
                         HorizontalBox {
                             padding: 0px;
                             spacing: 8px;
-                            output-name-input := LineEdit {
+
+                            output-name-input := CyberEdit {
                                 horizontal-stretch: 1;
                                 text <=> root.output-file-name;
                                 placeholder-text: "File name";
@@ -416,17 +493,19 @@ export component MainWindow inherits Window {
                                     root.output-file-name = text;
                                     root.output-file-name-changed(text);
                                     root.output-file-name-editing-finished();
-                                    self.clear-focus();
+                                    output-name-input.blur();
                                 }
                             }
-                            Button {
+
+                            CyberButton {
                                 text: "Choose folder";
                                 clicked => { root.choose-output-directory(); }
                             }
                         }
+
                         Text {
                             text: root.output-full-path == "" ? "No path selected" : root.output-full-path;
-                            color: #AAAAAA;
+                            color: CyberTheme.yellow;
                             font-size: 12px;
                             overflow: elide;
                         }
@@ -434,63 +513,73 @@ export component MainWindow inherits Window {
                 }
             }
         }
-        Rectangle {
+
+        CyberPanel {
             height: 118px;
-            border-width: 1px;
-            border-radius: 10px;
-            border-color: #444444;
-            background: #252525;
 
             VerticalBox {
                 width: 100%;
                 height: 100%;
                 padding: 12px;
                 spacing: 4px;
-                Text {
+
+                CyberHeading {
                     text: "Video compression";
-                    color: #FFFFFF;
-                    font-size: 18px;
-                    font-weight: 600;
                 }
+
                 HorizontalBox {
                     padding: 0px;
                     spacing: 8px;
+
                     Text {
                         horizontal-stretch: 1;
                         text: root.compression-status;
-                        color: root.is-compressing ? #36A66B : #AAAAAA;
+                        color: root.is-compressing ? CyberTheme.cyan : CyberTheme.yellow;
                         font-size: 13px;
                         overflow: elide;
                     }
+
                     Text {
                         text: "\{round(root.compression-progress)}%";
-                        color: #AAAAAA;
+                        color: CyberTheme.yellow;
                         font-size: 12px;
                     }
                 }
+
                 Rectangle {
-                    height: 8px;
-                    border-radius: 4px;
-                    background: #444444;
+                    height: 10px;
+                    background: CyberTheme.red-dim;
+
                     Rectangle {
                         x: 0px;
                         y: 0px;
                         width: parent.width * root.compression-progress / 100;
                         height: parent.height;
-                        border-radius: 4px;
-                        background: #36A66B;
+                        background: CyberTheme.cyan;
+                    }
+
+                    for tick in 24: Rectangle {
+                        x: tick * parent.width / 24;
+                        y: 0px;
+                        width: 1px;
+                        height: parent.height;
+                        background: CyberTheme.panel;
                     }
                 }
+
                 HorizontalBox {
                     padding: 0px;
                     spacing: 8px;
-                    Button {
+
+                    CyberButton {
                         horizontal-stretch: 1;
                         text: "Compress video";
+                        primary: true;
                         enabled: !root.is-compressing && root.can-encode;
                         clicked => { root.start-compression(); }
                     }
-                    Button {
+
+                    CyberButton {
                         horizontal-stretch: 1;
                         text: "Stop";
                         enabled: root.is-compressing;
@@ -501,4 +590,3 @@ export component MainWindow inherits Window {
         }
     }
 }
-
