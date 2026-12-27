@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::output::OutputSettings;
+use crate::ffmpeg::capabilities::Capabilities;
 use crate::settings::{ContainerFormat, EncodingSettings, Resolution};
 use crate::video::{VideoFile, VideoInfo};
 
@@ -11,6 +12,7 @@ pub struct AppState {
     pub output_directory: Option<PathBuf>,
     pub video_info: Option<VideoInfo>,
     pub encoding_settings: EncodingSettings,
+    pub capabilities: Capabilities,
 }
 
 impl AppState {
@@ -54,6 +56,11 @@ impl AppState {
     }
 
     pub fn set_video_info(&mut self, info: VideoInfo) {
+        if !Resolution::available_for_height(Some(info.height))
+            .contains(&self.encoding_settings.resolution)
+        {
+            self.encoding_settings.resolution = Resolution::Original;
+        }
         self.video_info = Some(info);
     }
 
@@ -99,6 +106,21 @@ mod tests {
     use super::AppState;
     use crate::settings::Resolution;
     use crate::video::VideoInfo;
+
+    #[test]
+    fn selecting_smaller_video_resets_unsupported_resolution() {
+        let mut state = AppState::default();
+        state.encoding_settings.resolution = Resolution::Preset(1080);
+        state.set_video_info(VideoInfo {
+            width: 1280,
+            height: 720,
+            duration: 60.0,
+            codec: "h264".to_string(),
+            fps: 30.0,
+            size: 10_000_000,
+        });
+        assert_eq!(state.encoding_settings.resolution, Resolution::Original);
+    }
 
     #[test]
     fn app_state_calculates_output_dimensions() {

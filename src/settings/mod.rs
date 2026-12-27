@@ -4,18 +4,51 @@ pub enum ContainerFormat {
     Mkv,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VideoCodec {
     H264,
     H265,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncoderBackend {
     Software,
     NvidiaNvenc,
     AmdAmf,
     IntelQsv,
+}
+
+impl VideoCodec {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::H264 => "H.264",
+            Self::H265 => "H.265",
+        }
+    }
+}
+
+impl EncoderBackend {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Software => "Software (CPU)",
+            Self::NvidiaNvenc => "NVIDIA NVENC",
+            Self::AmdAmf => "AMD AMF",
+            Self::IntelQsv => "Intel Quick Sync (QSV)",
+        }
+    }
+
+    pub fn ffmpeg_encoder(self, codec: VideoCodec) -> &'static str {
+        match (codec, self) {
+            (VideoCodec::H264, Self::Software) => "libx264",
+            (VideoCodec::H265, Self::Software) => "libx265",
+            (VideoCodec::H264, Self::NvidiaNvenc) => "h264_nvenc",
+            (VideoCodec::H265, Self::NvidiaNvenc) => "hevc_nvenc",
+            (VideoCodec::H264, Self::AmdAmf) => "h264_amf",
+            (VideoCodec::H265, Self::AmdAmf) => "hevc_amf",
+            (VideoCodec::H264, Self::IntelQsv) => "h264_qsv",
+            (VideoCodec::H265, Self::IntelQsv) => "hevc_qsv",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +65,7 @@ pub struct EncodingSettings {
     pub encoder: EncoderBackend,
     pub resolution: Resolution,
     pub multipass: bool,
+    pub target_bitrate_kbps: u32,
     pub fast_start: bool,
     pub crf: u8,
     pub preset: String,
@@ -45,6 +79,7 @@ impl Default for EncodingSettings {
             encoder: EncoderBackend::Software,
             resolution: Resolution::Original,
             multipass: false,
+            target_bitrate_kbps: 4000,
             fast_start: true,
             crf: 23,
             preset: "medium".to_string(),
@@ -88,34 +123,33 @@ impl EncodingSettings {
 }
 
 impl Resolution {
-    pub fn available_presets() -> Vec<&'static str> {
-        vec!["Оригинал", "2160p (4K)", "1440p", "1080p", "720p", "480p"]
-    }
+    const PRESETS: [(u32, &'static str); 5] = [
+        (2160, "2160p (4K)"),
+        (1440, "1440p"),
+        (1080, "1080p"),
+        (720, "720p"),
+        (480, "480p"),
+    ];
 
-    pub fn default_index() -> i32 {
-        0
-    }
-
-    pub fn from_index(index: i32) -> Self {
-        match index {
-            1 => Resolution::Preset(2160),
-            2 => Resolution::Preset(1440),
-            3 => Resolution::Preset(1080),
-            4 => Resolution::Preset(720),
-            5 => Resolution::Preset(480),
-            _ => Resolution::Original,
+    pub fn available_for_height(source_height: Option<u32>) -> Vec<Self> {
+        let mut options = vec![Self::Original];
+        if let Some(height) = source_height {
+            options.extend(
+                Self::PRESETS.iter()
+                    .filter(|(target, _)| *target <= height)
+                    .map(|(target, _)| Self::Preset(*target)),
+            );
         }
+        options
     }
 
-    pub fn to_index(&self) -> i32 {
+    pub fn label(&self) -> Option<&'static str> {
         match self {
-            Resolution::Original => 0,
-            Resolution::Preset(2160) => 1,
-            Resolution::Preset(1440) => 2,
-            Resolution::Preset(1080) => 3,
-            Resolution::Preset(720) => 4,
-            Resolution::Preset(480) => 5,
-            Resolution::Preset(_) | Resolution::Custom { .. } => 0,
+            Self::Original => Some("Original"),
+            Self::Preset(height) => Self::PRESETS.iter()
+                .find(|(target, _)| target == height)
+                .map(|(_, label)| *label),
+            Self::Custom { .. } => None,
         }
     }
 
@@ -190,6 +224,25 @@ mod tests {
     use super::Resolution;
 
     #[test]
+    fn resolution_options_do_not_exceed_source_height() {
+        assert_eq!(
+            Resolution::available_for_height(Some(720)),
+            vec![Resolution::Original, Resolution::Preset(720), Resolution::Preset(480)]
+        );
+        assert_eq!(
+            Resolution::available_for_height(Some(1080)),
+            vec![
+                Resolution::Original,
+                Resolution::Preset(1080),
+                Resolution::Preset(720),
+                Resolution::Preset(480)
+            ]
+        );
+        assert_eq!(Resolution::available_for_height(None), vec![Resolution::Original]);
+        assert_eq!(Resolution::available_for_height(Some(360)), vec![Resolution::Original]);
+    }
+
+    #[test]
     fn original_resolution_keeps_source_dimensions() {
         let resolution = Resolution::Original;
 
@@ -247,3 +300,5 @@ mod tests {
         assert_eq!(resolution.calculate_dimensions(1920, 1080), None);
     }
 }
+
+

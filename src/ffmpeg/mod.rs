@@ -1,3 +1,6 @@
+pub mod process;
+pub mod job;
+pub mod capabilities;
 use std::process::Command;
 
 use std::path::Path;
@@ -8,17 +11,17 @@ use crate::video::VideoInfo;
 
 use std::ffi::OsString;
 
-use crate::settings::{ContainerFormat, EncoderBackend, EncodingSettings, Resolution, VideoCodec};
+use crate::settings::{ContainerFormat, EncoderBackend, EncodingSettings};
 
 pub fn get_tool_version(executable: &str) -> Result<String, String> {
     let output = Command::new(executable)
         .arg("-version")
         .output()
-        .map_err(|error| format!("Не удалось запустить {}: {}", executable, error))?;
+        .map_err(|error| format!("Could not start {}: {}", executable, error))?;
 
     if !output.status.success() {
         return Err(format!(
-            "{} завершился с ошибкой: {}",
+            "{} exited with an error: {}",
             executable,
             String::from_utf8_lossy(&output.stderr)
         ));
@@ -29,7 +32,7 @@ pub fn get_tool_version(executable: &str) -> Result<String, String> {
     let version = version_output
         .lines()
         .next()
-        .unwrap_or("Версия неизвестна")
+        .unwrap_or("Unknown version")
         .to_string();
 
     Ok(version)
@@ -83,7 +86,7 @@ pub fn get_video_info(path: &Path) -> Result<VideoInfo, String> {
         ])
         .arg(path)
         .output()
-        .map_err(|error| format!("Не удалось запустить FFprobe: {}", error))?;
+        .map_err(|error| format!("Could not start FFprobe: {}", error))?;
 
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).to_string());
@@ -92,33 +95,33 @@ pub fn get_video_info(path: &Path) -> Result<VideoInfo, String> {
     let json = String::from_utf8_lossy(&output.stdout);
 
     let probe: ProbeOutput = serde_json::from_str(&json)
-        .map_err(|error| format!("Ошибка чтения данных FFprobe: {}", error))?;
+        .map_err(|error| format!("Could not parse FFprobe data: {}", error))?;
 
     let stream = probe
         .streams
         .first()
-        .ok_or("В файле не найден видеопоток")?;
+        .ok_or("No video stream found")?;
 
     let format = probe
         .format
-        .ok_or("FFprobe не вернул информацию о формате")?;
+        .ok_or("FFprobe returned no format information")?;
 
     let duration = format
         .duration
-        .ok_or("Не удалось определить длительность видео")?
+        .ok_or("Could not determine video duration")?
         .parse::<f64>()
-        .map_err(|error| format!("Ошибка длительности видео: {}", error))?;
+        .map_err(|error| format!("Invalid video duration: {}", error))?;
 
     let size = format
         .size
-        .ok_or("Не удалось определить размер файла")?
+        .ok_or("Could not determine file size")?
         .parse::<u64>()
-        .map_err(|error| format!("Ошибка размера файла: {}", error))?;
+        .map_err(|error| format!("Invalid file size: {}", error))?;
 
     let fps = parse_frame_rate(&stream.avg_frame_rate)
         .filter(|fps| *fps > 0.0)
         .or_else(|| parse_frame_rate(&stream.r_frame_rate))
-        .ok_or("Не удалось определить FPS")?;
+        .ok_or("Could not determine FPS")?;
 
     Ok(VideoInfo {
         width: stream.width,
@@ -136,30 +139,29 @@ pub fn build_ffmpeg_args(
     video_info: &VideoInfo,
     settings: &EncodingSettings,
 ) -> Result<Vec<OsString>, String> {
-    // Пока не реализовали двухпроходное кодирование.
-    if settings.multipass {
-        return Err("Режим Multipass пока не реализован".to_string());
+    if settings.multipass && !settings.supports_multipass() {
+        return Err("Multipass is not supported by the selected encoder".to_string());
+    }
+    if settings.multipass && settings.encoder == EncoderBackend::Software
+        && settings.target_bitrate_kbps == 0
+    {
+        return Err("Enter a positive target bitrate".to_string());
     }
 
     // Определяем видеокодек FFmpeg.
-    let video_encoder = match (&settings.codec, &settings.encoder) {
-        (VideoCodec::H264, EncoderBackend::Software) => "libx264",
-        (VideoCodec::H265, EncoderBackend::Software) => "libx265",
-
-        (VideoCodec::H264, EncoderBackend::NvidiaNvenc) => "h264_nvenc",
-        (VideoCodec::H265, EncoderBackend::NvidiaNvenc) => "hevc_nvenc",
-
-        (VideoCodec::H264, EncoderBackend::AmdAmf) => "h264_amf",
-        (VideoCodec::H265, EncoderBackend::AmdAmf) => "hevc_amf",
-
-        (VideoCodec::H264, EncoderBackend::IntelQsv) => "h264_qsv",
-        (VideoCodec::H265, EncoderBackend::IntelQsv) => "hevc_qsv",
-    };
+    let video_encoder = settings.encoder.ffmpeg_encoder(settings.codec);
 
     let mut args: Vec<OsString> = Vec::new();
 
-    // Перезаписывать существующий выходной файл.
-    args.push("-y".into());
+    // Do not overwrite an existing output file.
+    args.push("-n".into());
+
+    // Send progress through stdout.
+    args.push("-progress".into());
+    args.push("pipe:1".into());
+
+    // Disable the default FFmpeg statistics.
+    args.push("-nostats".into());
 
     // Входной файл.
     args.push("-i".into());
@@ -172,19 +174,33 @@ pub fn build_ffmpeg_args(
     args.push("-map".into());
     args.push("0:a?".into());
 
-    // Видеокодек.
+    // Video codec.
     args.push("-c:v".into());
     args.push(video_encoder.into());
 
     // Пресет кодировщика.
-    args.push("-preset".into());
-    args.push(settings.preset.as_str().into());
+    match settings.encoder {
+        EncoderBackend::AmdAmf => {
+            args.push("-quality".into());
+            args.push(settings.preset.as_str().into());
+        }
+
+        _ => {
+            args.push("-preset".into());
+            args.push(settings.preset.as_str().to_lowercase().into());
+        }
+    }
 
     // Параметры качества в зависимости от кодировщика.
     match settings.encoder {
         EncoderBackend::Software => {
-            args.push("-crf".into());
-            args.push(settings.crf.to_string().into());
+            if settings.multipass {
+                args.push("-b:v".into());
+                args.push(format!("{}k", settings.target_bitrate_kbps).into());
+            } else {
+                args.push("-crf".into());
+                args.push(settings.crf.to_string().into());
+            }
         }
 
         EncoderBackend::NvidiaNvenc => {
@@ -193,6 +209,13 @@ pub fn build_ffmpeg_args(
 
             args.push("-cq".into());
             args.push(settings.crf.to_string().into());
+
+            args.push("-b:v".into());
+            args.push("0".into());
+            if settings.multipass {
+                args.push("-multipass".into());
+                args.push("fullres".into());
+            }
         }
 
         EncoderBackend::AmdAmf => {
@@ -216,7 +239,7 @@ pub fn build_ffmpeg_args(
     let dimensions = settings
         .resolution
         .calculate_dimensions(video_info.width, video_info.height)
-        .ok_or_else(|| "Не удалось рассчитать выходное разрешение".to_string())?;
+        .ok_or_else(|| "Could not calculate output resolution".to_string())?;
 
     if dimensions != (video_info.width, video_info.height) {
         let (width, height) = dimensions;
@@ -249,7 +272,7 @@ pub fn build_ffmpeg_args(
         args.push("+faststart".into());
     }
 
-    // Выходной файл.
+    // Output file.
     args.push(output.as_os_str().to_owned());
 
     Ok(args)
@@ -354,7 +377,7 @@ mod tests {
 
         assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_nvenc"]));
         assert!(args.windows(2).any(|pair| pair == ["-cq", "23"]));
-        assert!(args.windows(2).any(|pair| pair == ["-preset", "P5"]));
+        assert!(args.windows(2).any(|pair| pair == ["-preset", "p5"]));
     }
 
     #[test]
@@ -376,6 +399,7 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair == ["-c:v", "h264_amf"]));
         assert!(args.windows(2).any(|pair| pair == ["-rc", "cqp"]));
         assert!(args.windows(2).any(|pair| pair == ["-qp_i", "23"]));
+        assert!(args.windows(2).any(|pair| pair == ["-quality", "balanced"]));
     }
 
     #[test]
@@ -478,17 +502,40 @@ mod tests {
     }
 
     #[test]
-    fn multipass_returns_error() {
+    fn software_multipass_uses_target_bitrate() {
         let mut settings = EncodingSettings::default();
         settings.multipass = true;
 
-        let result = build_ffmpeg_args(
+        let args = build_ffmpeg_args(
             Path::new("input.mp4"),
             Path::new("output.mp4"),
             &create_video_info(),
             &settings,
-        );
+        ).unwrap();
 
-        assert!(result.is_err());
+        let args = args_to_strings(args);
+        assert!(args.windows(2).any(|pair| pair == ["-b:v", "4000k"]));
+        assert!(!args.contains(&"-crf".to_string()));
+    }
+
+    #[test]
+    fn nvenc_multipass_uses_encoder_option() {
+        let mut settings = EncodingSettings::default();
+        settings.encoder = EncoderBackend::NvidiaNvenc;
+        settings.multipass = true;
+        let args = build_ffmpeg_args(Path::new("input.mp4"), Path::new("output.mp4"),
+            &create_video_info(), &settings).unwrap();
+        assert!(args_to_strings(args).windows(2).any(|pair| pair == ["-multipass", "fullres"]));
+    }
+
+    #[test]
+    fn unsupported_multipass_returns_error() {
+        let mut settings = EncodingSettings::default();
+        settings.encoder = EncoderBackend::AmdAmf;
+        settings.multipass = true;
+        assert!(build_ffmpeg_args(Path::new("input.mp4"), Path::new("output.mp4"),
+            &create_video_info(), &settings).is_err());
     }
 }
+
+
